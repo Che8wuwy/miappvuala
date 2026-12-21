@@ -111,7 +111,5 @@ export async function leerAjustes() {
 }
 export const guardarAjuste = (clave, valor) => db.guardar('ajustes', { clave, valor });
 
-// ---------- Fase 2: figuras (preparado, sin interfaz todavía) ----------
-// export async function listarFiguras(coleccionId) { return db.porIndice('figuras', 'coleccionId', coleccionId); }
-// export async function guardarFigura({ coleccionId, nombre, numero, tengo }) { ... }
-// export async function guardarImagen(figuraId, blob) { ... }   // store 'imagenes'
+// ---------- Fase 2: figuras ----------
+// Las reglas de figuras e imágenes viven en js/core/figuras.js

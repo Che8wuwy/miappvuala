@@ -100,3 +100,19 @@ export function selectorColeccion({ colecciones, anios, seleccionId, onCambio })
   queueMicrotask(pintar);
   return caja;
 }
+
+/** Ventana con varias opciones. Devuelve el valor de la opción elegida o null si se cancela. */
+export function elegir(titulo, mensaje, opciones, { cancelar = 'Cancelar' } = {}) {
+  return new Promise((resolve) => {
+    const cerrar = (v) => { fondo.remove(); resolve(v); };
+    const fondo = h('div', { class: 'modal-fondo' },
+      h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+        h('h2', { text: titulo }),
+        mensaje ? h('p', { text: mensaje }) : null,
+        h('div', { class: 'opciones' },
+          opciones.map((o) => h('button', { class: 'btn ' + (o.clase || 'secundario') + ' opcion', onclick: () => cerrar(o.valor) },
+            h('span', { text: o.texto }), o.detalle ? h('small', { class: 'opcion-detalle', text: o.detalle }) : null)),
+          h('button', { class: 'btn secundario', text: cancelar, onclick: () => cerrar(null) }))));
+    document.body.append(fondo);
+  });
+}

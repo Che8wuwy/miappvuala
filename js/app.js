@@ -12,7 +12,7 @@ const PANTALLAS = {
   colecciones: () => import('./screens/colecciones.js'),
   consultar: () => import('./screens/consultar.js'),
   configuracion: () => import('./screens/configuracion.js'),
-  // figuras: () => import('./screens/figuras.js'),   // Fase 2
+  figuras: () => import('./screens/figuras.js'),     // Fase 2
 };
 
 let limpiarActual = null;

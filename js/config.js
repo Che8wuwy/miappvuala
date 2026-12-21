@@ -2,7 +2,7 @@
 // Cambia APP_VERSION en cada publicación (y también CACHE_VERSION en sw.js).
 
 export const APP_NOMBRE = 'MiAppVuala';
-export const APP_VERSION = '1.0.5';
+export const APP_VERSION = '2.0.0';
 
 // Base de datos local (IndexedDB)
 export const DB_NOMBRE = 'miappvuala';
@@ -24,7 +24,7 @@ export const OCR = {
 
 // Funciones habilitadas (para crecer por fases sin romper lo existente)
 export const FUNCIONES = {
-  figuras: false, // Fase 2: catálogo de figuras con imágenes por colección
+  figuras: true,  // Fase 2: catálogo de figuras con imágenes por colección
 };
 
 // Valores por defecto de Configuración

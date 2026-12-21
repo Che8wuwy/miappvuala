@@ -2,7 +2,7 @@
 // Al publicar una nueva versión, cambia CACHE_VERSION (y APP_VERSION en js/config.js)
 // y agrega aquí cualquier archivo nuevo.
 
-const CACHE_VERSION = 'miappvuala-1.0.5';
+const CACHE_VERSION = 'miappvuala-2.0.0';
 
 const ARCHIVOS = [
   './',
@@ -19,12 +19,15 @@ const ARCHIVOS = [
   './js/core/tema.js',
   './js/core/datos.js',
   './js/core/formato.js',
+  './js/core/figuras.js',
+  './js/core/imagen.js',
   './js/ocr/escaner.js',
   './js/screens/menu.js',
   './js/screens/capturar.js',
   './js/screens/colecciones.js',
   './js/screens/consultar.js',
   './js/screens/configuracion.js',
+  './js/screens/figuras.js',
   './vendor/tesseract/tesseract.min.js',
   './vendor/tesseract/worker.min.js',
   './vendor/tesseract/core/tesseract-core-simd-lstm.wasm.js',
