@@ -2,7 +2,7 @@
 // Cambia APP_VERSION en cada publicación (y también CACHE_VERSION en sw.js).
 
 export const APP_NOMBRE = 'MiAppVuala';
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.1.0';
 
 // Base de datos local (IndexedDB)
 export const DB_NOMBRE = 'miappvuala';
@@ -20,6 +20,13 @@ export const OCR = {
   langPath: './vendor/tesseract/lang',
   idioma: 'eng',
   listaBlanca: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+};
+
+// Recorte del fondo de las fotos de figuras (ONNX Runtime + modelo u2netp)
+export const RECORTE = {
+  script: './vendor/onnx/ort.wasm.min.js',
+  carpeta: './vendor/onnx/',
+  modelo: './vendor/onnx/u2netp.onnx',
 };
 
 // Funciones habilitadas (para crecer por fases sin romper lo existente)

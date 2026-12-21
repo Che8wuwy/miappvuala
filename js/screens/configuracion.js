@@ -75,7 +75,7 @@ export async function render(cont) {
       h('p', {}, h('strong', { text: APP_NOMBRE }), ` · versión ${APP_VERSION}`),
       h('p', { class: 'nota', text: 'Registra los códigos de lote de las bolsas Vuala por colección y avisa si un código ya se registró. Lleva la galería de tus figuras y las que te faltan.' }),
       h('p', { class: 'nota', text: `Códigos aceptados: de ${CODIGO_MIN} a ${CODIGO_MAX} letras y números.` }),
-      h('p', { class: 'nota', text: 'Funciona sin internet. No envía datos a ningún servidor. Lector de texto: Tesseract.js (licencia Apache 2.0).' })),
+      h('p', { class: 'nota', text: 'Funciona sin internet. No envía datos a ningún servidor. Lector de texto: Tesseract.js (licencia Apache 2.0). Recorte de fondo: ONNX Runtime (MIT) y modelo U²-Net (Apache 2.0).' })),
   );
 }
 

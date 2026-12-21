@@ -2,7 +2,7 @@
 // Al publicar una nueva versión, cambia CACHE_VERSION (y APP_VERSION en js/config.js)
 // y agrega aquí cualquier archivo nuevo.
 
-const CACHE_VERSION = 'miappvuala-2.0.0';
+const CACHE_VERSION = 'miappvuala-2.1.0';
 
 const ARCHIVOS = [
   './',
@@ -21,6 +21,8 @@ const ARCHIVOS = [
   './js/core/formato.js',
   './js/core/figuras.js',
   './js/core/imagen.js',
+  './js/core/recorte.js',
+  './js/core/encuadre.js',
   './js/ocr/escaner.js',
   './js/screens/menu.js',
   './js/screens/capturar.js',
@@ -33,6 +35,9 @@ const ARCHIVOS = [
   './vendor/tesseract/core/tesseract-core-simd-lstm.wasm.js',
   './vendor/tesseract/core/tesseract-core-lstm.wasm.js',
   './vendor/tesseract/lang/eng.traineddata.gz',
+  './vendor/onnx/ort.wasm.min.js',
+  './vendor/onnx/ort-wasm-simd.wasm',
+  './vendor/onnx/u2netp.onnx',
 ];
 
 // Guarda archivo por archivo (si uno falla, los demás sí quedan) y sin respuestas "redirigidas",

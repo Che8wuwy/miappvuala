@@ -155,3 +155,16 @@ input[type="search"] { margin-bottom: .6rem; }
 .opciones { display: flex; flex-direction: column; gap: .6rem; margin-top: .8rem; }
 .opcion { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
 .opcion-detalle { font-weight: 400; opacity: .85; margin-top: .2rem; }
+
+/* Encuadre y recorte del fondo (v2.1) */
+.miniatura .tijera { position: absolute; bottom: 1.1rem; right: .2rem; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .65); font-size: .9rem; cursor: pointer; }
+.encuadre { position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, .85); display: flex; align-items: center; justify-content: center; padding: .8rem; }
+.encuadre-panel { width: 100%; max-width: 520px; background: var(--superficie); color: var(--texto); border-radius: var(--radio); padding: 1rem; }
+.encuadre-ayuda { margin: 0 0 .7rem; font-weight: 600; }
+.encuadre-lienzo { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; touch-action: none; user-select: none; }
+.encuadre-img { display: block; max-width: 100%; max-height: 62vh; background: #fff; }
+.encuadre-caja { position: absolute; border: 3px solid #facc15; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .45); cursor: move; }
+.encuadre-lienzo { overflow: hidden; }
+.asa { position: absolute; width: 1.6rem; height: 1.6rem; background: #facc15; border: 2px solid #fff; border-radius: 50%; }
+.asa-nw { left: -3px; top: -3px; } .asa-ne { right: -3px; top: -3px; }
+.asa-sw { left: -3px; bottom: -3px; } .asa-se { right: -3px; bottom: -3px; }

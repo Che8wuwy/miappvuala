@@ -4,6 +4,7 @@ import { h, toast, confirmar, cargando, selectorColeccion } from '../core/ui.js'
 import { listarColecciones, aniosDisponibles } from '../core/repo.js';
 import { listarFiguras, contarFiguras, imagenesDe, guardarFigura, eliminarFigura, agregarFaltantes, marcarConseguida, FOTOS_MAX } from '../core/figuras.js';
 import { prepararImagen } from '../core/imagen.js';
+import { recortarFoto } from '../core/encuadre.js';
 import { ir } from '../app.js';
 
 export const titulo = 'Figuras';
@@ -106,7 +107,8 @@ export async function render(cont, params = {}) {
         i === 0 ? h('span', { class: 'portada', text: 'Principal' }) : null,
         h('button', { type: 'button', class: 'quitar', 'aria-label': `Quitar foto ${i + 1}`, text: '✕', onclick: () => { fotos.splice(i, 1); pintarFotos(); } }),
         i > 0 ? h('button', { type: 'button', class: 'mover', 'aria-label': `Mover foto ${i + 1} a la izquierda`, text: '◀',
-          onclick: () => { [fotos[i - 1], fotos[i]] = [fotos[i], fotos[i - 1]]; pintarFotos(); } }) : null)));
+          onclick: () => { [fotos[i - 1], fotos[i]] = [fotos[i], fotos[i - 1]]; pintarFotos(); } }) : null,
+        h('button', { type: 'button', class: 'tijera', 'aria-label': `Quitar fondo a la foto ${i + 1}`, text: '✂️', onclick: () => recortarExistente(i) }))));
       if (!fotos.length) tira.append(h('p', { class: 'nota', text: 'Sin fotos todavía.' }));
       const lleno = fotos.length >= FOTOS_MAX;
       btnCamara.disabled = lleno; btnGaleria.disabled = lleno;
@@ -117,14 +119,27 @@ export async function render(cont, params = {}) {
       const archivos = [...input.files]; input.value = '';
       const espacio = FOTOS_MAX - fotos.length;
       if (archivos.length > espacio) toast(`Solo caben ${espacio} foto(s) más; se tomaron las primeras.`, 3500);
-      const c = cargando('Preparando foto…');
-      try {
-        for (const a of archivos.slice(0, espacio)) {
-          const p = await prepararImagen(a);
-          fotos.push({ ...p, url: urlDe(p.blob) });
-        }
-      } catch (err) { toast(err.message, 3500); } finally { c.cerrar(); }
+      // Cada foto nueva pasa por el encuadre y el recorte del fondo
+      for (const a of archivos.slice(0, espacio)) {
+        const c = cargando('Preparando foto…');
+        let p;
+        try { p = await prepararImagen(a); } catch (err) { toast(err.message, 3500); continue; } finally { c.cerrar(); }
+        const r = await recortarFoto(p);
+        if (r) { fotos.push({ blob: r.blob, ancho: r.ancho, alto: r.alto, url: urlDe(r.blob) }); pintarFotos(); }
+      }
       pintarFotos();
+    }
+
+    // Quitar el fondo a una foto ya agregada (también a las que ya estaban guardadas)
+    async function recortarExistente(i) {
+      const ft = fotos[i];
+      const blob = ft.blob || (await imagenesDe(f.id)).find((x) => x.id === ft.id)?.blob;
+      if (!blob) return;
+      const r = await recortarFoto({ blob, ancho: ft.ancho, alto: ft.alto });
+      if (!r || r.blob === blob) return;
+      fotos[i] = { blob: r.blob, ancho: r.ancho, alto: r.alto, url: urlDe(r.blob) };
+      pintarFotos();
+      toast('Recorte listo; toca Guardar para conservarlo');
     }
 
     const cerrar = () => zonaForm.replaceChildren();

@@ -12,14 +12,20 @@ Eres el desarrollador de **MiAppVuala**, mi app personal para Android. Yo (Josu�
 - Al capturar un código en una colección, la app avisa en **rojo** (con parpadeo y vibración) si ya existe en esa colección y en **verde** si es nuevo y se guardó.
 - La regla de duplicado es **colección + código**: el mismo código en otra colección (por ejemplo, otra promoción años después) cuenta como nuevo.
 - Funciona **100% sin internet** después de instalarse. No hay servidor ni nube: todo se guarda en IndexedDB del celular.
+- Desde la v2 también lleva una **galería de figuras** por colección y una lista de **faltantes** (fase 2). Las versiones 1.x.x son solo códigos; las 2.x.x ya traen la galería.
 
-## Pantallas actuales (v1.0.1)
-1. **Menú**: Capturar código, Colecciones, Consultar, Configuración, Salir.
-2. **Capturar**: selector de año y colección (por defecto la creada más recientemente). Cámara con recuadro guía, OCR local con Tesseract.js (hasta 3 sugerencias), confirmación o corrección manual, opción "Escribir a mano".
+## Pantallas actuales (v2.1.0)
+1. **Menú**: Capturar código, Colecciones, Consultar, Figuras, Configuración, Salir.
+2. **Capturar**: selector de año y colección (por defecto la creada más recientemente). Cámara con recuadro guía, zoom, enfoque al tocar y linterna; OCR local con Tesseract.js (hasta 3 sugerencias), formato del código configurable (L/N/?), confirmación o corrección manual, opción "Escribir a mano".
 3. **Colecciones**: agregar y editar (nombre, año de la promoción, promoción, vigencia, notas, fecha de creación automática). "Borrar" = **archivar**; viene deshabilitado y se activa en Configuración. Las colecciones archivadas se pueden restaurar y nunca se pierden sus códigos.
 4. **Consultar**: busca solo dentro de la colección seleccionada, permite eliminar un código capturado por error (con confirmación) y exporta CSV (separador `;`, UTF-8 con BOM, para Excel en español).
-5. **Configuración**: modo oscuro, color principal, tamaño de letra, vibración, permitir archivar, exportar e importar respaldo JSON (la importación suma, no borra), acerca de.
-6. **Salir**: intenta cerrar la ventana; si Android no lo permite, explica que se cierre desde apps recientes. Los datos siempre quedan guardados.
+5. **Figuras** (fase 2), por colección, con dos pestañas:
+   - **Las tengo (galería)**: de 1 a 5 fotos por figura (cámara o galería del celular), nombre (obligatorio), descripción, casilla **"Es variante"** con "variante de" (otra figura de la colección, opcional) y "¿qué cambia?" (opcional). Botones Guardar, Eliminar (con confirmación) y Cancelar. Las fotos se pueden quitar y reordenar; la primera es la principal. Con 2 o más fotos, la tarjeta de la galería las va alternando (animación, no GIF real).
+   - **Recorte del fondo (v2.1)**: cada foto nueva de la galería pasa **automáticamente** por un encuadre (recuadro que se ajusta con el dedo) y luego se quita el fondo; se muestra el resultado y se elige **Usar recorte**, **Repetir** o **Usar original** (o **Descartar** la foto). Las fotos ya guardadas tienen un botón ✂️ en el formulario de edición para recortarlas. La foto se guarda ya recortada sobre fondo blanco (JPEG); no se conserva la original.
+   - **Me faltan**: se suben una o varias imágenes (cada una es una faltante), **sin recorte ni lector**. Botón "Ya la conseguí": con confirmación, la borra (no pasa a la galería).
+   - Las piezas sueltas de una figura armable se registran cada una como figura individual; armada puede registrarse como otra.
+6. **Configuración**: modo oscuro, color principal, tamaño de letra, vibración, permitir archivar, formato del código, exportar respaldo **con imágenes o sin imágenes** (muestra antes el tamaño aproximado de cada opción), importar respaldo (suma, no borra, no duplica figuras), estado del modo sin internet, acerca de.
+7. **Salir**: intenta cerrar la ventana; si Android no lo permite, explica que se cierre desde apps recientes. Los datos siempre quedan guardados.
 
 ## Estructura del código
 ```
@@ -31,12 +37,17 @@ js/config.js            versión, reglas del código, rutas del OCR, FUNCIONES (
 js/app.js               arranque y rutas con # (PANTALLAS)
 js/core/db.js           IndexedDB + MIGRACIONES por versión
 js/core/repo.js         reglas de negocio (colecciones, códigos, ajustes)
-js/core/datos.js        CSV, respaldo e importación validada
-js/core/ui.js           h() para crear elementos, alertas, modales, selector de colección
+js/core/datos.js        CSV, respaldo (con o sin imágenes) e importación validada
+js/core/figuras.js      reglas de figuras (galería y faltantes) e imágenes
+js/core/imagen.js       preparar fotos (orientación, máx. 1280 px, JPEG) y conversiones para el respaldo
+js/core/recorte.js      quitar el fondo con ONNX Runtime + modelo u2netp (320x320)
+js/core/encuadre.js     ventana de encuadre con el dedo y vista previa del recorte
+js/core/ui.js           h() para crear elementos, alertas, modales (confirmar, elegir), selector de colección
 js/core/tema.js         aplica la apariencia
 js/ocr/escaner.js       cámara, recorte del recuadro y limpieza de imagen + Tesseract
 js/screens/*.js         una pantalla por archivo: exporta `titulo` y `render(cont, params)`
 vendor/tesseract/       Tesseract.js 5.1.1 local (worker, core LSTM, eng.traineddata.gz)
+vendor/onnx/            ONNX Runtime Web 1.17.3 (ort.wasm.min.js, ort-wasm-simd.wasm) y u2netp.onnx (~15 MB), con licencias
 docs/                   guía de instalación y este prompt
 ```
 
@@ -44,7 +55,14 @@ docs/                   guía de instalación y este prompt
 - `colecciones`: id, nombre, anio, promocion, vigenciaInicio, vigenciaFin, notas, fechaCreacion, archivada, fechaArchivado, ultimoUso.
 - `codigos`: id, coleccionId, codigo, fecha, metodo (`camara` o `manual`). Índice **único** `coleccion_codigo` = [coleccionId, codigo].
 - `ajustes`: clave, valor.
-- `figuras` (índice coleccionId) e `imagenes` (índice figuraId, guarda Blob): **creadas y vacías**, reservadas para la Fase 2.
+- `figuras` (índice coleccionId): id, uid (identificador para no duplicar al importar), coleccionId, tipo (`tengo` o `falta`), nombre, descripcion, esVariante, varianteDe (id de otra figura o null), cambio, fechaCreacion, fechaModificacion.
+- `imagenes` (índice figuraId): id, figuraId, orden (0 = principal), blob (JPEG), tipo, ancho, alto. Máximo 5 por figura de la galería y 1 por faltante.
+- La fase 2 **no cambió la estructura** (sigue en versión 1), por eso se puede regresar a la v1.0.5 sin perder datos.
+
+## Respaldo
+- JSON con `colecciones`, `codigos`, `figuras` e `imagenes` (cada imagen como `data:image/...;base64`).
+- **Sin imágenes**: incluye los datos de la galería pero no las faltantes (son solo imágenes).
+- La importación valida todo (tipos, tamaños, máx. 8 MB por imagen, máx. 400 MB por archivo) y omite figuras cuyo `uid` ya existe.
 
 ## Reglas que siempre debes seguir
 1. **Pregúntame antes** de agregar algo que no pedí, aunque parezca una mejora lógica. No gastes esfuerzo en extras no solicitados.
@@ -65,16 +83,15 @@ docs/                   guía de instalación y este prompt
 7. Prueba antes de entregar (navegador sin interfaz con cámara simulada cuando aplique) y dime con honestidad qué no se pudo probar.
 8. No me reenvíes archivos ya entregados salvo que te lo pida. Para documentos largos prefiero HTML.
 
-## Fase 2 (pendiente, aún no definida en detalle)
-- Catálogo de **figuras coleccionables** por colección, con una o varias **imágenes** guardadas en el celular (stores `figuras` e `imagenes`).
-- Antes de construirla, hazme las preguntas necesarias:
-  - Qué datos lleva cada figura.
-  - Si quiero marcar "la tengo / me falta".
-  - Si las imágenes vienen de la cámara o de la galería.
-  - Cómo se relacionan las figuras con los códigos.
-  - Si el respaldo debe incluir las imágenes (pesan más).
+## Historial de la fase 2
+- **v2.0.0**: galería, variantes, faltantes, respaldo con o sin imágenes.
+- **v2.1.0**: recorte automático del fondo en fotos de la galería y botón ✂️ para las ya guardadas.
+
+## Pendiente: v2.2.0 (reconocimiento)
+- Al enfocar una figura con la cámara en la galería, mostrar las figuras guardadas más parecidas (con su porcentaje) para que yo confirme si ya la tengo, si es variante o si es nueva. Debe ser ligero (sin modelos pesados).
+- En la prueba con un método sencillo: las figuras distintas se reconocieron bien; dos variantes casi iguales (candados que solo cambian la boca) no se distinguen, así que la decisión final siempre es mía.
+- **No** cruzar el lector con la lista de faltantes (lo pedí así para no hacer pesada la app).
 
 ## Ideas futuras (no hacer sin que yo lo pida)
-- Linterna en la cámara.
 - Estadísticas por colección.
 - Varios dispositivos sincronizados (implicaría nube y, por lo tanto, más riesgos de seguridad).
