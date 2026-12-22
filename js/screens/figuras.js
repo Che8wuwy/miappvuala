@@ -15,8 +15,7 @@ export const titulo = 'Figuras';
 
 const CAMBIO_FOTO_MS = 1200; // velocidad de la animación cuando hay varias fotos
 
-// Acción pendiente al volver de una búsqueda: { abrir: figuraId } o { nueva: { blob, varianteDe } }
-let pendiente = null;
+
 
 export async function render(cont, params = {}) {
   const colecciones = await listarColecciones();
@@ -28,7 +27,9 @@ export async function render(cont, params = {}) {
   const masReciente = [...colecciones].sort((a, b) => b.fechaCreacion.localeCompare(a.fechaCreacion))[0];
   const pedida = colecciones.find((c) => c.id === Number(params.c));
   let coleccionId = (pedida || masReciente).id;
-  let accionUnaVez = pendiente; pendiente = null;
+  // Orden de la galería: al entrar siempre es Nombre A-Z (no se recuerda)
+  let orden = 'nombre';
+  let invertido = false;
   let pestana = params.p === 'falta' ? 'falta' : 'tengo';
 
   // Limpieza: URLs de imágenes y animaciones activas
@@ -43,7 +44,9 @@ export async function render(cont, params = {}) {
   const acciones = h('div');
   const lista = h('div', { class: 'galeria' });
 
-  function cambiar(p) { pestana = p; zonaForm.replaceChildren(); pintar(); }
+  // Mientras se agrega o edita una figura no se muestra la galería
+  function verGaleria(si) { lista.classList.toggle('oculto', !si); acciones.querySelector('.ordenar')?.classList.toggle('oculto', !si); }
+  function cambiar(p) { pestana = p; zonaForm.replaceChildren(); verGaleria(true); pintar(); }
 
   async function pintar() {
     limpiarVista();
@@ -58,11 +61,25 @@ export async function render(cont, params = {}) {
 
   // ---------- Las tengo (galería) ----------
 
+  function textoOrden() {
+    return orden === 'nombre' ? (invertido ? '⬆️ Z-A' : '⬇️ A-Z') : (invertido ? '⬆️ Más viejas' : '⬇️ Más nuevas');
+  }
+
   async function pintarTengo() {
-    acciones.replaceChildren(h('div', { class: 'fila-botones' },
-      h('button', { class: 'btn primario grande', text: '➕ Agregar figura', onclick: () => formulario() }),
-      h('button', { class: 'btn secundario grande', text: '🔍 Buscar figura', onclick: buscador })));
-    const figs = await listarFiguras(coleccionId, 'tengo');
+    const selOrden = h('select', { 'aria-label': 'Ordenar por', onchange: (e) => { orden = e.target.value; invertido = false; pintar(); } },
+      h('option', { value: 'nombre', text: 'Nombre' }), h('option', { value: 'fecha', text: 'Fecha' }));
+    selOrden.value = orden;
+    acciones.replaceChildren(
+      h('div', { class: 'fila-botones' },
+        h('button', { class: 'btn primario grande', text: '➕ Agregar figura', onclick: () => formulario() }),
+        h('button', { class: 'btn secundario grande', text: '🔍 Buscar figura', onclick: buscador })),
+      h('div', { class: 'ordenar' },
+        h('label', {}, h('span', { text: 'Ordenar por' }), selOrden),
+        h('button', { type: 'button', class: 'btn secundario', text: textoOrden(), 'aria-label': 'Invertir orden',
+          onclick: () => { invertido = !invertido; pintar(); } })));
+    const figs = await listarFiguras(coleccionId, 'tengo'); // vienen de la más nueva a la más vieja
+    if (orden === 'nombre') figs.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base', numeric: true }));
+    if (invertido) figs.reverse();
     const nombres = new Map(figs.map((f) => [f.id, f.nombre]));
     const tarjetas = [];
     for (const f of figs) {
@@ -153,7 +170,7 @@ export async function render(cont, params = {}) {
       toast('Recorte listo; toca Guardar para conservarlo');
     }
 
-    const cerrar = () => zonaForm.replaceChildren();
+    const cerrar = () => { zonaForm.replaceChildren(); verGaleria(true); };
     zonaForm.replaceChildren(h('form', {
       class: 'panel formulario',
       onsubmit: async (e) => {
@@ -179,6 +196,7 @@ export async function render(cont, params = {}) {
       f ? h('button', { type: 'button', class: 'btn peligro', text: '🗑️ Eliminar', onclick: () => borrar(f) }) : null,
       h('button', { type: 'submit', class: 'btn primario', text: 'Guardar' }))));
     pintarFotos();
+    verGaleria(false);
     zonaForm.scrollIntoView({ behavior: 'smooth' });
     // Foto que viene de la búsqueda: pasa por la revisión normal del recorte
     if (opciones.foto) {
@@ -192,7 +210,7 @@ export async function render(cont, params = {}) {
       { aceptar: 'Eliminar', peligro: true }))) return;
     await eliminarFigura(f.id);
     toast('Figura eliminada');
-    zonaForm.replaceChildren(); pintar();
+    zonaForm.replaceChildren(); verGaleria(true); pintar();
   }
 
   // ---------- Me faltan ----------
@@ -283,8 +301,7 @@ export async function render(cont, params = {}) {
         const lista = await buscarParecidas(huella, {
           onProgreso: (k, n) => { estado.textContent = `Preparando tu galería para buscar (solo la primera vez): ${k} de ${n}…`; },
         });
-        const original = await new Promise((r) => captura.toBlob(r, 'image/jpeg', 0.9));
-        resultados(recorte, { blob: original, ancho: captura.width, alto: captura.height }, lista);
+        resultados(recorte, lista);
       } catch (err) {
         estado.textContent = '⚠️ ' + err.message;
         btnBuscar.textContent = '🔍 Intentar de nuevo';
@@ -294,7 +311,7 @@ export async function render(cont, params = {}) {
     };
     const buscarOriginal = btnBuscar.onclick;
 
-    function resultados(recorte, original, lista) {
+    function resultados(recorte, lista) {
       const urlsLocal = [];
       const u = (b) => { const x = URL.createObjectURL(b); urlsLocal.push(x); return x; };
       const salir = (despues) => { urlsLocal.forEach((x) => URL.revokeObjectURL(x)); cerrar(despues); };
@@ -304,9 +321,6 @@ export async function render(cont, params = {}) {
         : top >= RECONOCIMIENTO.muyProbable ? '✅ Muy probablemente ya la tienes.'
           : top >= RECONOCIMIENTO.parecida ? '🤔 Se parece a una de tus figuras; revisa bien.'
             : '🆕 No se parece a ninguna de tus figuras: probablemente es nueva.';
-      const actual = colecciones.find((c) => c.id === coleccionId);
-      // Ir a la colección de la figura y abrir lo que toque
-      const irA = (cid, accionNueva) => salir(() => { pendiente = accionNueva; ir('figuras', { c: cid, t: Date.now() }); });
 
       zona.replaceChildren(
         h('h2', { text: 'Resultado' }),
@@ -319,14 +333,11 @@ export async function render(cont, params = {}) {
           h('div', { class: 'parecida-datos' },
             h('strong', { text: r.figura.nombre }),
             h('span', { class: 'nota', text: `${r.coleccion?.nombre ?? ''} (${r.coleccion?.anio ?? ''})` }),
-            h('span', { class: 'porcentaje', text: `Parecido: ${Math.max(0, Math.round(r.similitud * 100))}%` }),
-            h('div', { class: 'fila-botones' },
-              h('button', { type: 'button', class: 'btn primario', text: 'Ya la tengo', onclick: () => irA(r.figura.coleccionId, { abrir: r.figura.id }) }),
-              h('button', { type: 'button', class: 'btn secundario', text: 'Es variante de esta', onclick: () => irA(r.figura.coleccionId, { nueva: { foto: original, varianteDe: r.figura.id } }) })))))),
+            h('span', { class: 'porcentaje', text: `Parecido: ${Math.max(0, Math.round(r.similitud * 100))}%` }))))),
         h('div', { class: 'fila-botones' },
           h('button', { type: 'button', class: 'btn secundario', text: 'Cerrar', onclick: () => salir() }),
           h('button', { type: 'button', class: 'btn secundario', text: '🔍 Buscar otra', onclick: () => { urlsLocal.forEach((x) => URL.revokeObjectURL(x)); btnBuscar.textContent = '🔍 Buscar'; encender(); } }),
-          h('button', { type: 'button', class: 'btn primario', text: `🆕 Es nueva (en ${actual?.nombre ?? 'esta colección'})`, onclick: () => irA(coleccionId, { nueva: { foto: original } }) })));
+          h('button', { type: 'button', class: 'btn primario', text: '✅ La tengo', onclick: () => salir() })));
     }
 
     // Cerrar la cámara si se sale de la pantalla
@@ -338,11 +349,7 @@ export async function render(cont, params = {}) {
   cont.append(
     selectorColeccion({ colecciones, anios: await aniosDisponibles(), seleccionId: coleccionId,
       onCambio: async (id) => {
-        coleccionId = id; zonaForm.replaceChildren(); await pintar();
-        // Acción que viene de la búsqueda (solo la primera vez)
-        const a = accionUnaVez; accionUnaVez = null;
-        if (a?.abrir) formulario(a.abrir);
-        else if (a?.nueva) formulario(null, { varianteDe: a.nueva.varianteDe, foto: a.nueva.foto });
+        coleccionId = id; zonaForm.replaceChildren(); verGaleria(true); await pintar();
       } }),
     h('div', { class: 'pestanas' }, btnTengo, btnFalta),
     acciones, zonaForm, lista);
