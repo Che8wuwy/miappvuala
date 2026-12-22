@@ -168,3 +168,18 @@ input[type="search"] { margin-bottom: .6rem; }
 .asa { position: absolute; width: 1.6rem; height: 1.6rem; background: #facc15; border: 2px solid #fff; border-radius: 50%; }
 .asa-nw { left: -3px; top: -3px; } .asa-ne { right: -3px; top: -3px; }
 .asa-sw { left: -3px; bottom: -3px; } .asa-se { right: -3px; bottom: -3px; }
+
+/* Buscar figura (v2.2) */
+.buscador .camara { max-height: 58vh; }
+.guia-figura { left: 14%; right: 14%; top: 9%; height: 82%; border-color: #facc15; }
+.camara-ayuda.arriba { top: 1.5%; }
+.resultado-busqueda { display: flex; gap: .8rem; align-items: center; margin-bottom: .6rem; }
+.resultado-busqueda .consulta { width: 7rem; flex: none; border: 1px solid var(--borde); }
+.veredicto { font-weight: 700; font-size: 1.05rem; margin: 0; }
+.parecidas { display: flex; flex-direction: column; gap: .6rem; max-height: 52vh; overflow-y: auto; margin-bottom: .6rem; }
+.parecida { display: flex; gap: .7rem; padding: .5rem; border: 1px solid var(--borde); border-radius: var(--radio); }
+.parecida > .figura-img { width: 5.5rem; flex: none; }
+.parecida-datos { display: flex; flex-direction: column; gap: .2rem; min-width: 0; flex: 1; }
+.parecida-datos .fila-botones { margin-top: .3rem; }
+.parecida-datos .btn { padding: .45rem .5rem; font-size: .85rem; }
+.porcentaje { font-weight: 700; color: var(--principal); }

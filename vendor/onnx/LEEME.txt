@@ -1,4 +1,5 @@
 Recorte de fondo (MiAppVuala v2.1.0)
 - ort.wasm.min.js y ort-wasm-simd.wasm: ONNX Runtime Web 1.17.3 (licencia MIT, ver LICENSE-onnxruntime.txt).
 - u2netp.onnx: modelo U^2-Net "u2netp" (Qin et al., licencia Apache 2.0, https://github.com/xuebinqin/U-2-Net).
+- mobilenetv2-huella.onnx: MobileNetV2 int8 del ONNX Model Zoo (licencia Apache 2.0, https://github.com/onnx/models), con la salida cambiada a la capa anterior a la clasificación (1280 valores) para comparar figuras. Se usa desde la v2.2.0.
 Todo se ejecuta en el celular; no se envía nada a internet.

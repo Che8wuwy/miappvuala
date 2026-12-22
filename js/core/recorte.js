@@ -14,20 +14,29 @@ function cargarScript(src) {
   });
 }
 
+/** Carga el motor ONNX Runtime una sola vez (lo comparten el recorte y el reconocimiento). */
+export async function cargarOrt() {
+  await cargarScript(RECORTE.script);
+  const ort = window.ort;
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.proxy = false;
+  ort.env.wasm.simd = true;
+  ort.env.wasm.wasmPaths = new URL(RECORTE.carpeta, location.href).href;
+  return ort;
+}
+
+/** Crea una sesión para un modelo .onnx guardado en la app. */
+export async function crearSesion(ruta, nombre) {
+  const ort = await cargarOrt();
+  const r = await fetch(ruta);
+  if (!r.ok) throw new Error(`No se encontró el modelo de ${nombre}.`);
+  return ort.InferenceSession.create(await r.arrayBuffer(), { executionProviders: ['wasm'] });
+}
+
 /** Carga el modelo una sola vez (queda guardado para usarse sin internet). */
 export function prepararRecorte() {
   if (sesionPromesa) return sesionPromesa;
-  sesionPromesa = (async () => {
-    await cargarScript(RECORTE.script);
-    const ort = window.ort;
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.proxy = false;
-    ort.env.wasm.simd = true;
-    ort.env.wasm.wasmPaths = new URL(RECORTE.carpeta, location.href).href;
-    const r = await fetch(RECORTE.modelo);
-    if (!r.ok) throw new Error('No se encontró el modelo de recorte.');
-    return ort.InferenceSession.create(await r.arrayBuffer(), { executionProviders: ['wasm'] });
-  })();
+  sesionPromesa = crearSesion(RECORTE.modelo, 'recorte');
   sesionPromesa.catch(() => { sesionPromesa = null; });
   return sesionPromesa;
 }
@@ -35,7 +44,7 @@ export function prepararRecorte() {
 const N = 320; // tamaño de entrada del modelo
 
 /**
- * img: HTMLImageElement ya cargada. rect: { x, y, w, h } en píxeles de la imagen.
+ * img: HTMLImageElement ya cargada (o un canvas). rect: { x, y, w, h } en píxeles de la imagen.
  * Devuelve { blob, ancho, alto } con la figura sobre fondo blanco, ajustada a su contorno.
  */
 export async function quitarFondo(img, rect) {

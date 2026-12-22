@@ -5,11 +5,18 @@ import { listarColecciones, aniosDisponibles } from '../core/repo.js';
 import { listarFiguras, contarFiguras, imagenesDe, guardarFigura, eliminarFigura, agregarFaltantes, marcarConseguida, FOTOS_MAX } from '../core/figuras.js';
 import { prepararImagen } from '../core/imagen.js';
 import { recortarFoto } from '../core/encuadre.js';
+import { quitarFondo } from '../core/recorte.js';
+import { calcularHuella, buscarParecidas } from '../core/huella.js';
+import { abrirCamara, cerrarCamara, recortarGuia, enfocarEn, capacidades, ponerLinterna } from '../ocr/escaner.js';
+import { RECONOCIMIENTO } from '../config.js';
 import { ir } from '../app.js';
 
 export const titulo = 'Figuras';
 
 const CAMBIO_FOTO_MS = 1200; // velocidad de la animación cuando hay varias fotos
+
+// Acción pendiente al volver de una búsqueda: { abrir: figuraId } o { nueva: { blob, varianteDe } }
+let pendiente = null;
 
 export async function render(cont, params = {}) {
   const colecciones = await listarColecciones();
@@ -19,7 +26,9 @@ export async function render(cont, params = {}) {
     return;
   }
   const masReciente = [...colecciones].sort((a, b) => b.fechaCreacion.localeCompare(a.fechaCreacion))[0];
-  let coleccionId = masReciente.id;
+  const pedida = colecciones.find((c) => c.id === Number(params.c));
+  let coleccionId = (pedida || masReciente).id;
+  let accionUnaVez = pendiente; pendiente = null;
   let pestana = params.p === 'falta' ? 'falta' : 'tengo';
 
   // Limpieza: URLs de imágenes y animaciones activas
@@ -50,7 +59,9 @@ export async function render(cont, params = {}) {
   // ---------- Las tengo (galería) ----------
 
   async function pintarTengo() {
-    acciones.replaceChildren(h('button', { class: 'btn primario grande', text: '➕ Agregar figura', onclick: () => formulario() }));
+    acciones.replaceChildren(h('div', { class: 'fila-botones' },
+      h('button', { class: 'btn primario grande', text: '➕ Agregar figura', onclick: () => formulario() }),
+      h('button', { class: 'btn secundario grande', text: '🔍 Buscar figura', onclick: buscador })));
     const figs = await listarFiguras(coleccionId, 'tengo');
     const nombres = new Map(figs.map((f) => [f.id, f.nombre]));
     const tarjetas = [];
@@ -76,7 +87,7 @@ export async function render(cont, params = {}) {
     return img;
   }
 
-  async function formulario(id) {
+  async function formulario(id, opciones = {}) {
     const figs = await listarFiguras(coleccionId, 'tengo');
     const f = id ? figs.find((x) => x.id === id) : null;
     // fotos: { id } existentes o { blob, ancho, alto } nuevas; cada una con su url de vista previa
@@ -85,10 +96,10 @@ export async function render(cont, params = {}) {
     const campo = (etq, input) => h('label', { class: 'campo' }, h('span', { text: etq }), input);
     const nombre = h('input', { type: 'text', maxlength: '80', value: f?.nombre || '' });
     const descripcion = h('textarea', { maxlength: '500', rows: 3 }); descripcion.value = f?.descripcion || '';
-    const chkVariante = h('input', { type: 'checkbox', checked: !!f?.esVariante });
+    const chkVariante = h('input', { type: 'checkbox', checked: !!(f?.esVariante || opciones.varianteDe) });
     const selBase = h('select', {}, h('option', { value: '', text: '— Sin indicar —' }),
       figs.filter((x) => x.id !== f?.id).map((x) => h('option', { value: String(x.id), text: x.nombre })));
-    selBase.value = f?.varianteDe ? String(f.varianteDe) : '';
+    selBase.value = f?.varianteDe ? String(f.varianteDe) : opciones.varianteDe ? String(opciones.varianteDe) : '';
     const cambio = h('input', { type: 'text', maxlength: '200', placeholder: 'Ej. otra mano, accesorio o color', value: f?.cambio || '' });
     const zonaVariante = h('div', { class: 'subpanel' }, campo('Variante de (opcional)', selBase), campo('¿Qué cambia? (opcional)', cambio));
     const verVariante = () => zonaVariante.classList.toggle('oculto', !chkVariante.checked);
@@ -169,6 +180,11 @@ export async function render(cont, params = {}) {
       h('button', { type: 'submit', class: 'btn primario', text: 'Guardar' }))));
     pintarFotos();
     zonaForm.scrollIntoView({ behavior: 'smooth' });
+    // Foto que viene de la búsqueda: pasa por la revisión normal del recorte
+    if (opciones.foto) {
+      const r = await recortarFoto(opciones.foto);
+      if (r) { fotos.push({ blob: r.blob, ancho: r.ancho, alto: r.alto, url: urlDe(r.blob) }); pintarFotos(); }
+    }
   }
 
   async function borrar(f) {
@@ -217,11 +233,119 @@ export async function render(cont, params = {}) {
     pintar();
   }
 
+  // ---------- Buscar figura (reconocimiento, v2.2) ----------
+
+  function buscador() {
+    let stream = null;
+    const video = h('video', { playsinline: true, muted: true, autoplay: true });
+    const guia = h('div', { class: 'guia guia-figura' });
+    const camara = h('div', { class: 'camara' }, video, guia,
+      h('p', { class: 'camara-ayuda arriba', text: 'Pon la figura dentro del recuadro' }));
+    const estado = h('p', { class: 'nota', text: 'Abriendo cámara…' });
+    const btnLinterna = h('button', { type: 'button', class: 'btn secundario oculto', text: '🔦' });
+    const btnBuscar = h('button', { type: 'button', class: 'btn primario', text: '🔍 Buscar', disabled: true });
+    const zona = h('div', {}, camara, estado,
+      h('div', { class: 'fila-botones' }, h('button', { type: 'button', class: 'btn secundario', text: 'Cerrar', onclick: () => cerrar() }), btnLinterna, btnBuscar));
+    const fondo = h('div', { class: 'encuadre' }, h('div', { class: 'encuadre-panel buscador' }, zona));
+    document.body.append(fondo);
+
+    const apagar = () => { cerrarCamara(stream); stream = null; };
+    const cerrar = (despues) => { apagar(); fondo.remove(); despues?.(); };
+    let linterna = false;
+    btnLinterna.onclick = async () => { linterna = !linterna; if (!(await ponerLinterna(stream, linterna))) linterna = false; btnLinterna.classList.toggle('activo', linterna); };
+    camara.addEventListener('click', (e) => {
+      const b = camara.getBoundingClientRect();
+      enfocarEn(stream, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
+    });
+
+    async function encender() {
+      zona.replaceChildren(camara, estado, botones);
+      try {
+        stream = await abrirCamara(video);
+        btnLinterna.classList.toggle('oculto', !capacidades(stream).linterna);
+        if (linterna) await ponerLinterna(stream, true);
+        estado.textContent = 'Enfoca la figura (toca la imagen para enfocar) y toca Buscar.';
+        btnBuscar.disabled = false;
+      } catch (err) { estado.textContent = '⚠️ ' + (err.message || 'No se pudo abrir la cámara.'); }
+    }
+    const botones = zona.lastChild;
+
+    btnBuscar.onclick = async () => {
+      btnBuscar.disabled = true;
+      const captura = recortarGuia(video, guia);
+      video.pause(); apagar(); // la cámara se apaga mientras se busca: no calienta el celular
+      try {
+        estado.textContent = 'Quitando el fondo…';
+        await new Promise((r) => setTimeout(r, 30));
+        const recorte = await quitarFondo(captura, { x: 0, y: 0, w: captura.width, h: captura.height });
+        estado.textContent = 'Comparando con tu galería…';
+        const huella = await calcularHuella(recorte.blob);
+        const lista = await buscarParecidas(huella, {
+          onProgreso: (k, n) => { estado.textContent = `Preparando tu galería para buscar (solo la primera vez): ${k} de ${n}…`; },
+        });
+        const original = await new Promise((r) => captura.toBlob(r, 'image/jpeg', 0.9));
+        resultados(recorte, { blob: original, ancho: captura.width, alto: captura.height }, lista);
+      } catch (err) {
+        estado.textContent = '⚠️ ' + err.message;
+        btnBuscar.textContent = '🔍 Intentar de nuevo';
+        btnBuscar.disabled = false;
+        btnBuscar.onclick = () => { btnBuscar.textContent = '🔍 Buscar'; btnBuscar.onclick = buscarOriginal; encender(); };
+      }
+    };
+    const buscarOriginal = btnBuscar.onclick;
+
+    function resultados(recorte, original, lista) {
+      const urlsLocal = [];
+      const u = (b) => { const x = URL.createObjectURL(b); urlsLocal.push(x); return x; };
+      const salir = (despues) => { urlsLocal.forEach((x) => URL.revokeObjectURL(x)); cerrar(despues); };
+      const top = lista[0]?.similitud ?? 0;
+      const parecidas = lista.length > 1 && lista[1].similitud >= RECONOCIMIENTO.parecida && top - lista[1].similitud < 0.03;
+      const veredicto = !lista.length ? 'Tu galería está vacía: esta figura es nueva.'
+        : top >= RECONOCIMIENTO.muyProbable ? '✅ Muy probablemente ya la tienes.'
+          : top >= RECONOCIMIENTO.parecida ? '🤔 Se parece a una de tus figuras; revisa bien.'
+            : '🆕 No se parece a ninguna de tus figuras: probablemente es nueva.';
+      const actual = colecciones.find((c) => c.id === coleccionId);
+      // Ir a la colección de la figura y abrir lo que toque
+      const irA = (cid, accionNueva) => salir(() => { pendiente = accionNueva; ir('figuras', { c: cid, t: Date.now() }); });
+
+      zona.replaceChildren(
+        h('h2', { text: 'Resultado' }),
+        h('div', { class: 'resultado-busqueda' },
+          h('img', { class: 'figura-img consulta', src: u(recorte.blob), alt: 'Tu foto' }),
+          h('p', { class: 'veredicto', text: veredicto })),
+        parecidas ? h('p', { class: 'nota', text: 'Hay figuras casi iguales (pueden ser variantes); compáralas con cuidado.' }) : '',
+        h('div', { class: 'parecidas' }, lista.map((r) => h('div', { class: 'parecida' },
+          h('img', { class: 'figura-img', src: u(r.imagen.blob), alt: r.figura.nombre }),
+          h('div', { class: 'parecida-datos' },
+            h('strong', { text: r.figura.nombre }),
+            h('span', { class: 'nota', text: `${r.coleccion?.nombre ?? ''} (${r.coleccion?.anio ?? ''})` }),
+            h('span', { class: 'porcentaje', text: `Parecido: ${Math.max(0, Math.round(r.similitud * 100))}%` }),
+            h('div', { class: 'fila-botones' },
+              h('button', { type: 'button', class: 'btn primario', text: 'Ya la tengo', onclick: () => irA(r.figura.coleccionId, { abrir: r.figura.id }) }),
+              h('button', { type: 'button', class: 'btn secundario', text: 'Es variante de esta', onclick: () => irA(r.figura.coleccionId, { nueva: { foto: original, varianteDe: r.figura.id } }) })))))),
+        h('div', { class: 'fila-botones' },
+          h('button', { type: 'button', class: 'btn secundario', text: 'Cerrar', onclick: () => salir() }),
+          h('button', { type: 'button', class: 'btn secundario', text: '🔍 Buscar otra', onclick: () => { urlsLocal.forEach((x) => URL.revokeObjectURL(x)); btnBuscar.textContent = '🔍 Buscar'; encender(); } }),
+          h('button', { type: 'button', class: 'btn primario', text: `🆕 Es nueva (en ${actual?.nombre ?? 'esta colección'})`, onclick: () => irA(coleccionId, { nueva: { foto: original } }) })));
+    }
+
+    // Cerrar la cámara si se sale de la pantalla
+    cerrarBuscador = () => { if (fondo.isConnected) cerrar(); };
+    encender();
+  }
+  let cerrarBuscador = null;
+
   cont.append(
     selectorColeccion({ colecciones, anios: await aniosDisponibles(), seleccionId: coleccionId,
-      onCambio: (id) => { coleccionId = id; zonaForm.replaceChildren(); pintar(); } }),
+      onCambio: async (id) => {
+        coleccionId = id; zonaForm.replaceChildren(); await pintar();
+        // Acción que viene de la búsqueda (solo la primera vez)
+        const a = accionUnaVez; accionUnaVez = null;
+        if (a?.abrir) formulario(a.abrir);
+        else if (a?.nueva) formulario(null, { varianteDe: a.nueva.varianteDe, foto: a.nueva.foto });
+      } }),
     h('div', { class: 'pestanas' }, btnTengo, btnFalta),
     acciones, zonaForm, lista);
 
-  return limpiarVista;
+  return () => { limpiarVista(); cerrarBuscador?.(); };
 }

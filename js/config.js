@@ -2,7 +2,7 @@
 // Cambia APP_VERSION en cada publicación (y también CACHE_VERSION en sw.js).
 
 export const APP_NOMBRE = 'MiAppVuala';
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.2.0';
 
 // Base de datos local (IndexedDB)
 export const DB_NOMBRE = 'miappvuala';
@@ -27,6 +27,13 @@ export const RECORTE = {
   script: './vendor/onnx/ort.wasm.min.js',
   carpeta: './vendor/onnx/',
   modelo: './vendor/onnx/u2netp.onnx',
+};
+
+// Reconocimiento de figuras (v2.2): MobileNetV2 int8, huella de 1280 números por foto
+export const RECONOCIMIENTO = {
+  modelo: './vendor/onnx/mobilenetv2-huella.onnx',
+  muyProbable: 0.85, // desde aquí: "muy probablemente ya la tienes"
+  parecida: 0.70,    // desde aquí: "se parece"; abajo: "probablemente es nueva"
 };
 
 // Funciones habilitadas (para crecer por fases sin romper lo existente)
