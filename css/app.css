@@ -188,3 +188,10 @@ input[type="search"] { margin-bottom: .6rem; }
 .ordenar { display: flex; align-items: flex-end; gap: .6rem; margin: .9rem 0 1.1rem; }
 .ordenar label { flex: 1; display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; font-weight: 600; }
 .ordenar .btn { flex: none; padding: .6rem .8rem; }
+
+/* v2.3.0: espacio usado */
+.espacio-fila { display: flex; justify-content: space-between; gap: .8rem; padding: .35rem 0; align-items: baseline; }
+.espacio-fila strong { white-space: nowrap; }
+.espacio hr { border: 0; border-top: 1px solid var(--borde); margin: .4rem 0; }
+.barra-espacio { height: .6rem; border-radius: 99px; background: var(--borde); overflow: hidden; margin: .4rem 0 .6rem; }
+.barra-espacio > div { height: 100%; background: var(--principal); }

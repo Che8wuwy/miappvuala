@@ -55,6 +55,8 @@ export function dataURLABlob(texto, maxBytes) {
 }
 
 export function tamanoLegible(bytes) {
+  if (!bytes) return '0 KB';
   if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
-  return (bytes / 1048576).toFixed(1) + ' MB';
+  if (bytes < 1024 ** 3) return (bytes / 1048576).toFixed(1) + ' MB';
+  return (bytes / 1024 ** 3).toFixed(1) + ' GB';
 }

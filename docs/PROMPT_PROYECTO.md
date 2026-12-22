@@ -14,7 +14,7 @@ Eres el desarrollador de **MiAppVuala**, mi app personal para Android. Yo (Josu�
 - Funciona **100% sin internet** después de instalarse. No hay servidor ni nube: todo se guarda en IndexedDB del celular.
 - Desde la v2 también lleva una **galería de figuras** por colección y una lista de **faltantes** (fase 2). Las versiones 1.x.x son solo códigos; las 2.x.x ya traen la galería.
 
-## Pantallas actuales (v2.2.1)
+## Pantallas actuales (v2.3.0)
 1. **Menú**: Capturar código, Colecciones, Consultar, Figuras, Configuración, Salir.
 2. **Capturar**: selector de año y colección (por defecto la creada más recientemente). Cámara con recuadro guía, zoom, enfoque al tocar y linterna; OCR local con Tesseract.js (hasta 3 sugerencias), formato del código configurable (L/N/?), confirmación o corrección manual, opción "Escribir a mano".
 3. **Colecciones**: agregar y editar (nombre, año de la promoción, promoción, vigencia, notas, fecha de creación automática). "Borrar" = **archivar**; viene deshabilitado y se activa en Configuración. Las colecciones archivadas se pueden restaurar y nunca se pierden sus códigos.
@@ -26,7 +26,7 @@ Eres el desarrollador de **MiAppVuala**, mi app personal para Android. Yo (Josu�
    - **Galería**: los botones "Agregar figura" y "Buscar figura" van separados de las imágenes; debajo, **Ordenar por** Nombre o Fecha con botón para invertir (A-Z / Z-A, más nuevas / más viejas). Al entrar siempre es **Nombre A-Z** (no se recuerda el último orden). Al agregar o editar una figura se oculta la galería y vuelve al guardar o cancelar.
    - **Me faltan**: se suben una o varias imágenes (cada una es una faltante), **sin recorte ni lector**. Botón "Ya la conseguí": con confirmación, la borra (no pasa a la galería).
    - Las piezas sueltas de una figura armable se registran cada una como figura individual; armada puede registrarse como otra.
-6. **Configuración**: modo oscuro, color principal, tamaño de letra, vibración, permitir archivar, formato del código, exportar respaldo **con imágenes o sin imágenes** (muestra antes el tamaño aproximado de cada opción), importar respaldo (suma, no borra, no duplica figuras), estado del modo sin internet, acerca de.
+6. **Configuración**: modo oscuro, color principal, tamaño de letra, vibración, permitir archivar, formato del código, exportar respaldo **con imágenes o sin imágenes** (muestra antes el tamaño aproximado de cada opción), importar respaldo (suma, no borra, no duplica figuras), estado del modo sin internet, **espacio usado** (v2.3: fotos de la galería, imágenes de faltantes, datos, app guardada para usar sin internet, total usado, disponible para la app con barra, y si la protección contra borrado automático está activa), acerca de.
 7. **Salir**: intenta cerrar la ventana; si Android no lo permite, explica que se cierre desde apps recientes. Los datos siempre quedan guardados.
 
 ## Estructura del código
@@ -91,6 +91,7 @@ docs/                   guía de instalación y este prompt
 - **v2.1.0**: recorte automático del fondo en fotos de la galería y botón ✂️ para las ya guardadas.
 
 - **v2.2.0**: buscar figura con la cámara (reconocimiento con MobileNetV2) en todas las colecciones.
+- **v2.3.0**: sección "Espacio usado" en Configuración. Cierra la fase 2.
 - **v2.2.1**: ajuste de botones del resultado (solo Cerrar, Buscar otra y La tengo), ordenar la galería, galería oculta al agregar o editar y separación de botones.
 - Nota: la v2.1.1 (retoque con el dedo) quedó **suspendida**: con un fondo liso de color que la figura no tenga (rojo, verde o azul, según la figura) el recorte sale completo.
 - Decisión: **no** cruzar el lector con la lista de faltantes (para no hacer pesada la app).

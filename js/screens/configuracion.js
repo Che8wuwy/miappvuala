@@ -2,6 +2,7 @@ import { h, toast, confirmar, cargando, elegir } from '../core/ui.js';
 import { ajustes, cambiarAjuste } from '../core/tema.js';
 import { exportarRespaldo, importarRespaldo, estimarRespaldo } from '../core/datos.js';
 import { tamanoLegible } from '../core/imagen.js';
+import * as db from '../core/db.js';
 import { APP_NOMBRE, APP_VERSION, COLORES, CODIGO_MIN, CODIGO_MAX } from '../config.js';
 import { normalizarFormato, describirFormato, ejemploFormato } from '../core/formato.js';
 
@@ -35,7 +36,7 @@ export async function render(cont) {
       } catch (err) { toast(err.message, 4000); } finally { c.cerrar(); }
     } });
 
-  const almacenamiento = h('p', { class: 'nota', text: 'Revisando almacenamiento…' });
+  const espacio = h('div', { class: 'espacio' }, h('p', { class: 'nota', text: 'Calculando espacio…' }));
   const offline = h('p', { class: 'nota', text: 'Revisando modo sin internet…' });
   (async () => {
     try {
@@ -47,14 +48,7 @@ export async function render(cont) {
         : `✅ Modo sin internet listo (${e.guardados} archivos guardados).`;
     } catch { offline.textContent = '⚠️ No se pudo revisar el modo sin internet.'; }
   })();
-  (async () => {
-    try {
-      const persistente = await navigator.storage?.persisted?.();
-      const est = await navigator.storage?.estimate?.();
-      const mb = est ? (est.usage / 1048576).toFixed(1) : '?';
-      almacenamiento.textContent = `Espacio usado: ${mb} MB · Protección contra borrado automático: ${persistente ? 'activa' : 'no concedida'}`;
-    } catch { almacenamiento.textContent = ''; }
-  })();
+  calcularEspacio(espacio);
 
   cont.append(
     h('section', { class: 'panel' }, h('h2', { text: 'Apariencia' }),
@@ -70,13 +64,52 @@ export async function render(cont) {
       h('div', { class: 'fila-botones' },
         h('button', { class: 'btn primario', text: '⬇️ Exportar respaldo', onclick: respaldar }),
         h('button', { class: 'btn secundario', text: '⬆️ Importar respaldo', onclick: () => archivo.click() })),
-      archivo, almacenamiento, offline),
+      archivo, offline),
+    h('section', { class: 'panel' }, h('h2', { text: 'Espacio usado' }), espacio),
     h('section', { class: 'panel' }, h('h2', { text: 'Acerca de' }),
       h('p', {}, h('strong', { text: APP_NOMBRE }), ` · versión ${APP_VERSION}`),
       h('p', { class: 'nota', text: 'Registra los códigos de lote de las bolsas Vuala por colección y avisa si un código ya se registró. Lleva la galería de tus figuras y las que te faltan.' }),
       h('p', { class: 'nota', text: `Códigos aceptados: de ${CODIGO_MIN} a ${CODIGO_MAX} letras y números.` }),
       h('p', { class: 'nota', text: 'Funciona sin internet. No envía datos a ningún servidor. Lector de texto: Tesseract.js (licencia Apache 2.0). Recorte de fondo: ONNX Runtime (MIT) y modelo U²-Net (Apache 2.0). Reconocimiento: MobileNetV2 (Apache 2.0).' })),
   );
+}
+
+/** Cuánto ocupa la app en el celular: fotos, datos y la copia para usar sin internet. */
+async function calcularEspacio(cont) {
+  try {
+    const [imgs, figs, cols, cods] = await Promise.all(['imagenes', 'figuras', 'colecciones', 'codigos'].map((s) => db.todos(s)));
+    const tipo = new Map(figs.map((f) => [f.id, f.tipo]));
+    let galeria = 0, nGal = 0, faltan = 0, nFal = 0;
+    for (const im of imgs) {
+      const b = im.blob?.size || 0;
+      if (tipo.get(im.figuraId) === 'falta') { faltan += b; nFal++; } else { galeria += b; nGal++; }
+    }
+    const nFig = figs.filter((f) => f.tipo === 'tengo').length;
+    const datos = JSON.stringify([cols, cods, figs]).length + nGal * 5200 + nFal * 5200; // huellas incluidas aprox.
+    const est = await navigator.storage?.estimate?.().catch(() => null);
+    const persistente = await navigator.storage?.persisted?.().catch(() => false);
+    const usado = est?.usage || 0;
+    const appSinInternet = est?.usageDetails?.caches ?? Math.max(0, usado - galeria - faltan - datos);
+    const libre = est?.quota ? Math.max(0, est.quota - usado) : null;
+
+    const fila = (etq, valor, detalle) => h('div', { class: 'espacio-fila' },
+      h('span', {}, etq, detalle ? h('small', { class: 'nota', text: ' ' + detalle }) : null), h('strong', { text: valor }));
+    const barra = (p) => { const r = h('div'); r.style.width = Math.max(1, p) + '%'; return h('div', { class: 'barra-espacio', title: `${p.toFixed(1)}% usado` }, r); };
+    const pct = est?.quota ? Math.min(100, (usado / est.quota) * 100) : 0;
+    cont.replaceChildren(
+      fila('🧸 Fotos de la galería', tamanoLegible(galeria), `(${nGal} foto(s) de ${nFig} figura(s))`),
+      fila('📋 Imágenes de faltantes', tamanoLegible(faltan), `(${nFal})`),
+      fila('🗂️ Colecciones, códigos y datos de figuras', tamanoLegible(datos), `(${cods.length} código(s))`),
+      fila('📦 App guardada para usar sin internet', tamanoLegible(appSinInternet)),
+      h('hr'),
+      fila('Total usado por la app', usado ? tamanoLegible(usado) : 'No disponible'),
+      libre != null ? fila('Disponible para la app', tamanoLegible(libre)) : '',
+      est?.quota ? barra(pct) : '',
+      h('p', { class: 'nota', text: `Protección contra borrado automático: ${persistente ? 'activa ✅' : 'no concedida ⚠️ (Android podría borrar los datos si se llena el celular; haz respaldos)'}` }),
+      h('p', { class: 'nota', text: 'Los tamaños son aproximados. "Disponible" es lo que Chrome le permite usar a la app, no el espacio libre total del celular.' }));
+  } catch {
+    cont.replaceChildren(h('p', { class: 'nota', text: '⚠️ No se pudo calcular el espacio usado.' }));
+  }
 }
 
 async function respaldar() {
