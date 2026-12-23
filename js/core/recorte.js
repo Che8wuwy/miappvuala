@@ -2,6 +2,7 @@
 // Flujo: recorte del recuadro -> modelo (320x320) -> limpieza de la máscara -> figura sobre fondo blanco.
 
 import { RECORTE } from '../config.js';
+import { componer, guardarTransparente, FONDO_DEFAULT } from './fondos.js';
 
 let sesionPromesa = null;
 
@@ -45,9 +46,10 @@ const N = 320; // tamaño de entrada del modelo
 
 /**
  * img: HTMLImageElement ya cargada (o un canvas). rect: { x, y, w, h } en píxeles de la imagen.
- * Devuelve { blob, ancho, alto } con la figura sobre fondo blanco, ajustada a su contorno.
+ * Devuelve { blob, sola, fondo, ancho, alto }: la figura sobre el color de fondo (blob, JPEG) y la
+ * figura sola con fondo transparente (sola), ajustadas a su contorno.
  */
-export async function quitarFondo(img, rect) {
+export async function quitarFondo(img, rect, fondo = FONDO_DEFAULT) {
   const sesion = await prepararRecorte();
   const ort = window.ort;
 
@@ -112,7 +114,7 @@ export async function quitarFondo(img, rect) {
   }
   mctx.putImageData(md, 0, 0);
 
-  // 4) Aplicar la máscara a tamaño real y poner fondo blanco
+  // 4) Aplicar la máscara a tamaño real; la figura queda sola (transparente) y luego se pega sobre el color
   const fig = document.createElement('canvas'); fig.width = cw; fig.height = ch;
   const fctx = fig.getContext('2d');
   fctx.drawImage(rec, 0, 0);
@@ -125,10 +127,8 @@ export async function quitarFondo(img, rect) {
   const margen = Math.round(Math.max(bw, bh) * 0.06);
   const ancho = Math.round(bw) + 2 * margen, alto = Math.round(bh) + 2 * margen;
   const out = document.createElement('canvas'); out.width = ancho; out.height = alto;
-  const octx = out.getContext('2d');
-  octx.fillStyle = '#fff'; octx.fillRect(0, 0, ancho, alto);
-  octx.drawImage(fig, bx, by, bw, bh, margen, margen, Math.round(bw), Math.round(bh));
-  const blob = await new Promise((r) => out.toBlob(r, 'image/jpeg', 0.9));
-  if (!blob) throw new Error('No se pudo generar la imagen recortada.');
-  return { blob, ancho, alto };
+  out.getContext('2d').drawImage(fig, bx, by, bw, bh, margen, margen, Math.round(bw), Math.round(bh));
+  const sola = await guardarTransparente(out);
+  const { blob } = await componer(out, fondo);
+  return { blob, sola, fondo, ancho, alto };
 }

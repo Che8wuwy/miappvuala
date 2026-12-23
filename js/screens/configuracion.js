@@ -32,7 +32,7 @@ export async function render(cont) {
       const c = cargando('Importando…');
       try {
         const r = await importarRespaldo(f);
-        toast(`Importado: ${r.nuevasCol} colección(es), ${r.nuevosCod} código(s), ${r.nuevasFig} figura(s) con ${r.nuevasImg} imagen(es). Códigos repetidos omitidos: ${r.repetidos}.`, 5000);
+        toast(`Importado: ${r.nuevasCol} colección(es), ${r.nuevosCod} código(s), ${r.nuevasFig} figura(s) con ${r.nuevasImg} imagen(es), ${r.nuevasCat} categoría(s). Códigos repetidos omitidos: ${r.repetidos}.`, 5000);
       } catch (err) { toast(err.message, 4000); } finally { c.cerrar(); }
     } });
 
@@ -81,7 +81,7 @@ async function calcularEspacio(cont) {
     const tipo = new Map(figs.map((f) => [f.id, f.tipo]));
     let galeria = 0, nGal = 0, faltan = 0, nFal = 0;
     for (const im of imgs) {
-      const b = im.blob?.size || 0;
+      const b = (im.blob?.size || 0) + (im.sola?.size || 0);
       if (tipo.get(im.figuraId) === 'falta') { faltan += b; nFal++; } else { galeria += b; nGal++; }
     }
     const nFig = figs.filter((f) => f.tipo === 'tengo').length;

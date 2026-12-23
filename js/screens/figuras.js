@@ -4,7 +4,9 @@ import { h, toast, confirmar, cargando, selectorColeccion } from '../core/ui.js'
 import { listarColecciones, aniosDisponibles } from '../core/repo.js';
 import { listarFiguras, contarFiguras, imagenesDe, guardarFigura, eliminarFigura, agregarFaltantes, marcarConseguida, FOTOS_MAX } from '../core/figuras.js';
 import { prepararImagen } from '../core/imagen.js';
-import { recortarFoto } from '../core/encuadre.js';
+import { recortarFoto, cambiarFondoFoto } from '../core/encuadre.js';
+import { FONDOS, fondoSeleccionado, elegirFondo } from '../core/fondos.js';
+import { listarCategorias, categoriaPorDefecto } from '../core/catalogos.js';
 import { quitarFondo } from '../core/recorte.js';
 import { calcularHuella, buscarParecidas } from '../core/huella.js';
 import { abrirCamara, cerrarCamara, recortarGuia, enfocarEn, capacidades, ponerLinterna } from '../ocr/escaner.js';
@@ -29,6 +31,7 @@ export async function render(cont, params = {}) {
   let coleccionId = (pedida || masReciente).id;
   // Orden de la galería: al entrar siempre es Nombre A-Z (no se recuerda)
   let orden = 'nombre';
+  let editarPendiente = Number(params.editar) || null; // viene del botón Editar de la vista grande
   let invertido = false;
   let pestana = params.p === 'falta' ? 'falta' : 'tengo';
 
@@ -61,6 +64,12 @@ export async function render(cont, params = {}) {
 
   // ---------- Las tengo (galería) ----------
 
+  // Vista grande: se pide pantalla completa aquí (al tocar) para que el giro del celular funcione
+  function abrirVista(id) {
+    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+    ir('figura', { id });
+  }
+
   function textoOrden() {
     return orden === 'nombre' ? (invertido ? '⬆️ Z-A' : '⬇️ A-Z') : (invertido ? '⬆️ Más viejas' : '⬇️ Más nuevas');
   }
@@ -84,7 +93,7 @@ export async function render(cont, params = {}) {
     const tarjetas = [];
     for (const f of figs) {
       const imgs = await imagenesDe(f.id);
-      tarjetas.push(h('button', { class: 'figura', onclick: () => formulario(f.id), 'aria-label': 'Editar ' + f.nombre },
+      tarjetas.push(h('button', { class: 'figura', onclick: () => abrirVista(f.id), 'aria-label': 'Ver ' + f.nombre },
         cuadroAnimado(imgs),
         h('span', { class: 'figura-nombre', text: f.nombre }),
         f.esVariante ? h('span', { class: 'figura-variante', text: '🔀 Variante' + (nombres.get(f.varianteDe) ? ' de ' + nombres.get(f.varianteDe) : '') }) : null,
@@ -110,6 +119,25 @@ export async function render(cont, params = {}) {
     // fotos: { id } existentes o { blob, ancho, alto } nuevas; cada una con su url de vista previa
     const fotos = f ? (await imagenesDe(f.id)).map((i) => ({ id: i.id, url: urlDe(i.blob) })) : [];
 
+    // Categoría (opcional): catálogo general; las archivadas solo salen si la figura ya la tiene
+    const categorias = await listarCategorias();
+    const catActual = f ? (f.categoriaId || '') : (await categoriaPorDefecto()) || '';
+    const selCategoria = h('select', {}, h('option', { value: '', text: '— Sin categoría —' }),
+      categorias.filter((c) => !c.archivada || c.id === catActual)
+        .map((c) => h('option', { value: c.id, text: c.nombre + (c.archivada ? ' (archivada)' : '') })));
+    selCategoria.value = catActual;
+
+    // Color de fondo para las fotos nuevas (se recuerda mientras la app esté abierta)
+    const chipsFondo = h('div', { class: 'chips-fondo' });
+    const pintarChipsFondo = () => {
+      chipsFondo.replaceChildren(...FONDOS.map((fd) => {
+        const m = h('span', { class: 'muestra-color' }); m.style.background = fd.color;
+        return h('button', { type: 'button', class: 'chip-fondo' + (fd.clave === fondoSeleccionado() ? ' activo' : ''), title: fd.nombre,
+          onclick: () => { elegirFondo(fd.clave); pintarChipsFondo(); } }, m, h('span', { text: fd.nombre }));
+      }));
+    };
+    pintarChipsFondo();
+
     const campo = (etq, input) => h('label', { class: 'campo' }, h('span', { text: etq }), input);
     const nombre = h('input', { type: 'text', maxlength: '80', value: f?.nombre || '' });
     const descripcion = h('textarea', { maxlength: '500', rows: 3 }); descripcion.value = f?.descripcion || '';
@@ -134,6 +162,7 @@ export async function render(cont, params = {}) {
         h('img', { src: ft.url, alt: `Foto ${i + 1}` }),
         i === 0 ? h('span', { class: 'portada', text: 'Principal' }) : null,
         h('button', { type: 'button', class: 'quitar', 'aria-label': `Quitar foto ${i + 1}`, text: '✕', onclick: () => { fotos.splice(i, 1); pintarFotos(); } }),
+        h('button', { type: 'button', class: 'pincel', 'aria-label': `Cambiar fondo de la foto ${i + 1}`, text: '🎨', onclick: () => cambiarFondo(i) }),
         i > 0 ? h('button', { type: 'button', class: 'mover', 'aria-label': `Mover foto ${i + 1} a la izquierda`, text: '◀',
           onclick: () => { [fotos[i - 1], fotos[i]] = [fotos[i], fotos[i - 1]]; pintarFotos(); } }) : null,
         h('button', { type: 'button', class: 'tijera', 'aria-label': `Quitar fondo a la foto ${i + 1}`, text: '✂️', onclick: () => recortarExistente(i) }))));
@@ -153,19 +182,36 @@ export async function render(cont, params = {}) {
         let p;
         try { p = await prepararImagen(a); } catch (err) { toast(err.message, 3500); continue; } finally { c.cerrar(); }
         const r = await recortarFoto(p);
-        if (r) { fotos.push({ blob: r.blob, ancho: r.ancho, alto: r.alto, url: urlDe(r.blob) }); pintarFotos(); }
+        if (r) { fotos.push(nuevaFoto(r)); pintarFotos(); }
       }
       pintarFotos();
     }
 
+    const nuevaFoto = (r) => ({ blob: r.blob, ancho: r.ancho, alto: r.alto, sola: r.sola, fondo: r.fondo, url: urlDe(r.blob) });
+    async function datosFoto(ft) {
+      if (!ft.id) return ft;
+      const im = (await imagenesDe(f.id)).find((x) => x.id === ft.id);
+      return im ? { blob: im.blob, sola: im.sola, fondo: im.fondo, ancho: im.ancho, alto: im.alto } : null;
+    }
+
+    // Cambiar el fondo de una foto, sin tocar la figura
+    async function cambiarFondo(i) {
+      const d = await datosFoto(fotos[i]);
+      if (!d) return;
+      const r = await cambiarFondoFoto(d);
+      if (!r) return;
+      fotos[i] = nuevaFoto(r);
+      pintarFotos();
+      toast('Fondo cambiado; toca Guardar para conservarlo');
+    }
+
     // Quitar el fondo a una foto ya agregada (también a las que ya estaban guardadas)
     async function recortarExistente(i) {
-      const ft = fotos[i];
-      const blob = ft.blob || (await imagenesDe(f.id)).find((x) => x.id === ft.id)?.blob;
-      if (!blob) return;
-      const r = await recortarFoto({ blob, ancho: ft.ancho, alto: ft.alto });
-      if (!r || r.blob === blob) return;
-      fotos[i] = { blob: r.blob, ancho: r.ancho, alto: r.alto, url: urlDe(r.blob) };
+      const d = await datosFoto(fotos[i]);
+      if (!d) return;
+      const r = await recortarFoto({ blob: d.blob, ancho: d.ancho, alto: d.alto });
+      if (!r || r.blob === d.blob) return;
+      fotos[i] = nuevaFoto(r);
       pintarFotos();
       toast('Recorte listo; toca Guardar para conservarlo');
     }
@@ -177,8 +223,8 @@ export async function render(cont, params = {}) {
         e.preventDefault();
         try {
           await guardarFigura({ id: f?.id, coleccionId, nombre: nombre.value, descripcion: descripcion.value,
-            esVariante: chkVariante.checked, varianteDe: selBase.value, cambio: cambio.value },
-          fotos.map((ft) => (ft.id ? { id: ft.id } : { blob: ft.blob, ancho: ft.ancho, alto: ft.alto })));
+            esVariante: chkVariante.checked, varianteDe: selBase.value, cambio: cambio.value, categoriaId: selCategoria.value },
+          fotos.map((ft) => (ft.id ? { id: ft.id } : { blob: ft.blob, ancho: ft.ancho, alto: ft.alto, sola: ft.sola, fondo: ft.fondo })));
           toast(f ? 'Figura actualizada' : 'Figura guardada');
           cerrar(); pintar();
         } catch (err) { toast(err.message, 3500); }
@@ -186,9 +232,11 @@ export async function render(cont, params = {}) {
     },
     h('h2', { text: f ? 'Editar figura' : 'Nueva figura' }),
     tira, contador,
+    h('p', { class: 'etiqueta-fondo', text: 'Fondo para las fotos nuevas' }), chipsFondo,
     h('div', { class: 'fila-botones' }, btnCamara, btnGaleria), entradaCamara, entradaGaleria,
     campo('Nombre *', nombre),
     campo('Descripción', descripcion),
+    campo('Categoría', selCategoria),
     h('label', { class: 'check' }, chkVariante, h('span', { text: 'Es variante (misma figura con una parte o color diferente)' })),
     zonaVariante,
     h('div', { class: 'fila-botones' },
@@ -201,7 +249,7 @@ export async function render(cont, params = {}) {
     // Foto que viene de la búsqueda: pasa por la revisión normal del recorte
     if (opciones.foto) {
       const r = await recortarFoto(opciones.foto);
-      if (r) { fotos.push({ blob: r.blob, ancho: r.ancho, alto: r.alto, url: urlDe(r.blob) }); pintarFotos(); }
+      if (r) { fotos.push(nuevaFoto(r)); pintarFotos(); }
     }
   }
 
@@ -349,7 +397,10 @@ export async function render(cont, params = {}) {
   cont.append(
     selectorColeccion({ colecciones, anios: await aniosDisponibles(), seleccionId: coleccionId,
       onCambio: async (id) => {
-        coleccionId = id; zonaForm.replaceChildren(); verGaleria(true); await pintar();
+        coleccionId = id; zonaForm.replaceChildren(); verGaleria(true);
+        history.replaceState(null, '', `#/figuras?c=${id}`);
+        await pintar();
+        if (editarPendiente) { const e = editarPendiente; editarPendiente = null; formulario(e); }
       } }),
     h('div', { class: 'pestanas' }, btnTengo, btnFalta),
     acciones, zonaForm, lista);

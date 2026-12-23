@@ -29,7 +29,8 @@ export async function imagenesDe(figuraId) {
 
 /**
  * Guarda una figura de la galería con sus fotos.
- * fotos: lista ordenada; cada una es { id } (foto ya guardada) o { blob, ancho, alto } (nueva).
+ * fotos: lista ordenada; cada una es { id } (foto ya guardada) o { blob, ancho, alto, sola?, fondo? } (nueva).
+ * sola = figura recortada con fondo transparente; fondo = clave del color (v2.4).
  */
 export async function guardarFigura(datos, fotos) {
   const nombre = texto(datos.nombre, 80);
@@ -59,6 +60,7 @@ export async function guardarFigura(datos, fotos) {
       esVariante,
       varianteDe,
       cambio: esVariante ? texto(datos.cambio, 200) : '',
+      categoriaId: typeof datos.categoriaId === 'string' && datos.categoriaId ? datos.categoriaId.slice(0, 80) : null,
       fechaCreacion: previa?.fechaCreacion || ahora,
       fechaModificacion: ahora,
     };
@@ -73,7 +75,9 @@ export async function guardarFigura(datos, fotos) {
         const im = actuales.find((x) => x.id === f.id);
         if (im) is.put({ ...im, orden });
       } else {
-        is.add({ figuraId: registro.id, orden, blob: f.blob, tipo: f.blob.type, ancho: f.ancho, alto: f.alto });
+        const nueva = { figuraId: registro.id, orden, blob: f.blob, tipo: f.blob.type, ancho: f.ancho, alto: f.alto };
+        if (f.sola) { nueva.sola = f.sola; nueva.fondo = f.fondo || 'blanco'; }
+        is.add(nueva);
       }
     });
     return registro.id;

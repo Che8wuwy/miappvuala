@@ -13,6 +13,7 @@ export function render(cont) {
     boton('📚', 'Colecciones', () => ir('colecciones')),
     boton('🔎', 'Consultar', () => ir('consultar')),
     FUNCIONES.figuras ? boton('🧸', 'Figuras', () => ir('figuras')) : null, // Fase 2
+    FUNCIONES.figuras ? boton('🗂️', 'Catálogos', () => ir('catalogos')) : null,
     boton('⚙️', 'Configuración', () => ir('configuracion')),
     boton('🚪', 'Salir', salir, 'salir'),
   ));

@@ -6,6 +6,8 @@ import { APP_NOMBRE, APP_VERSION, DB_VERSION } from '../config.js';
 import { fechaHora } from './ui.js';
 import { blobADataURL, dataURLABlob } from './imagen.js';
 import { FOTOS_MAX } from './figuras.js';
+import { listarCategorias, importarCategorias } from './catalogos.js';
+import { FONDOS } from './fondos.js';
 
 function descargar(nombreArchivo, contenido, tipo) {
   const blob = new Blob(Array.isArray(contenido) ? contenido : [contenido], { type: tipo });
@@ -40,7 +42,7 @@ export async function estimarRespaldo() {
   const figuras = await db.todos('figuras');
   const base = JSON.stringify({ c: await db.todos('colecciones'), k: await db.todos('codigos'), f: figuras }).length + 500;
   const faltan = new Set(figuras.filter((f) => f.tipo === 'falta').map((f) => f.id));
-  const bytesImg = imgs.reduce((s, i) => s + (i.blob?.size || 0), 0);
+  const bytesImg = imgs.reduce((s, i) => s + (i.blob?.size || 0) + (i.sola?.size || 0), 0);
   return {
     conImagenes: base + Math.ceil(bytesImg * 4 / 3) + imgs.length * 80,
     sinImagenes: base,
@@ -63,6 +65,7 @@ export async function exportarRespaldo({ conImagenes = true } = {}) {
     colecciones: await db.todos('colecciones'),
     codigos: await db.todos('codigos'),
     figuras,
+    categorias: await listarCategorias(),
   };
   const partes = [JSON.stringify(cabecera).slice(0, -1), ',"imagenes":['];
   if (conImagenes) {
@@ -71,7 +74,8 @@ export async function exportarRespaldo({ conImagenes = true } = {}) {
     for (const im of imgs) {
       if (!im.blob) continue;
       const data = await blobADataURL(im.blob);
-      partes.push((primera ? '' : ',') + JSON.stringify({ figuraId: im.figuraId, orden: im.orden, ancho: im.ancho, alto: im.alto, data }));
+      const extra = im.sola ? { sola: await blobADataURL(im.sola), fondo: im.fondo } : {};
+      partes.push((primera ? '' : ',') + JSON.stringify({ figuraId: im.figuraId, orden: im.orden, ancho: im.ancho, alto: im.alto, data, ...extra }));
       primera = false;
     }
   }
@@ -103,9 +107,14 @@ export async function importarRespaldo(archivo) {
     const lista = imgsPorFigura.get(im.figuraId) || [];
     if (lista.length >= FOTOS_MAX) continue;
     const num = (v) => (Number.isInteger(v) && v > 0 && v < 20000 ? v : 0);
-    lista.push({ orden: Number.isInteger(im.orden) ? im.orden : 99, blob, tipo: blob.type, ancho: num(im.ancho), alto: num(im.alto) });
+    const sola = im.sola ? dataURLABlob(im.sola, 8 * 1024 * 1024) : null;
+    const fondo = FONDOS.some((x) => x.clave === im.fondo) ? im.fondo : 'blanco';
+    lista.push({ orden: Number.isInteger(im.orden) ? im.orden : 99, blob, tipo: blob.type, ancho: num(im.ancho), alto: num(im.alto), ...(sola ? { sola, fondo } : {}) });
     imgsPorFigura.set(im.figuraId, lista);
   }
+
+  // Categorías primero (no van en la transacción de abajo)
+  const nuevasCat = await importarCategorias(datos.categorias);
 
   let nuevasCol = 0, nuevosCod = 0, repetidos = 0, nuevasFig = 0, nuevasImg = 0;
   await db.tx(['colecciones', 'codigos', 'figuras', 'imagenes'], 'readwrite', async (t) => {
@@ -160,13 +169,14 @@ export async function importarRespaldo(archivo) {
         uid, coleccionId: cid, tipo, nombre: tipo === 'tengo' ? nombre : '', descripcion: texto(f.descripcion, 500),
         esVariante: tipo === 'tengo' && f.esVariante === true, varianteDe: null,
         cambio: tipo === 'tengo' && f.esVariante === true ? texto(f.cambio, 200) : '',
+        categoriaId: tipo === 'tengo' && typeof f.categoriaId === 'string' && /^[\w-]{4,80}$/.test(f.categoriaId) ? f.categoriaId : null,
         fechaCreacion: fechaOk(f.fechaCreacion), fechaModificacion: fechaOk(f.fechaModificacion),
       };
       nueva.id = await db.prom(fs.add(nueva));
       uidsLocales.add(uid); mapaFig.set(f.id, nueva.id); nuevasFig++;
       if (nueva.esVariante && f.varianteDe != null) pendientesVariante.push([nueva, f.varianteDe]);
       for (const [orden, im] of imgs.slice(0, tipo === 'falta' ? 1 : FOTOS_MAX).entries()) {
-        is.add({ figuraId: nueva.id, orden, blob: im.blob, tipo: im.tipo, ancho: im.ancho, alto: im.alto });
+        is.add({ figuraId: nueva.id, orden, blob: im.blob, tipo: im.tipo, ancho: im.ancho, alto: im.alto, ...(im.sola ? { sola: im.sola, fondo: im.fondo } : {}) });
         nuevasImg++;
       }
     }
@@ -175,5 +185,5 @@ export async function importarRespaldo(archivo) {
       if (base && base !== nueva.id) { nueva.varianteDe = base; fs.put(nueva); }
     }
   });
-  return { nuevasCol, nuevosCod, repetidos, nuevasFig, nuevasImg };
+  return { nuevasCol, nuevosCod, repetidos, nuevasFig, nuevasImg, nuevasCat };
 }

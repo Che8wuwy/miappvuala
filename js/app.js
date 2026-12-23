@@ -13,6 +13,9 @@ const PANTALLAS = {
   consultar: () => import('./screens/consultar.js'),
   configuracion: () => import('./screens/configuracion.js'),
   figuras: () => import('./screens/figuras.js'),     // Fase 2
+  figura: () => import('./screens/figura.js'),       // v2.4: vista grande
+  catalogos: () => import('./screens/catalogos.js'), // v2.4
+  categorias: () => import('./screens/categorias.js'),
 };
 
 let limpiarActual = null;

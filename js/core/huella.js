@@ -74,7 +74,7 @@ export async function buscarParecidas(huella, { max = 3, onProgreso } = {}) {
   for (const [k, im] of faltan.entries()) {
     onProgreso?.(k + 1, faltan.length);
     try {
-      im.huella = await calcularHuella(im.blob);
+      im.huella = await calcularHuella(im.sola || im.blob); // la figura sola se compara sobre blanco, sin importar el fondo elegido
       await db.guardar('imagenes', im);
     } catch (_) { im.huella = null; }
   }
