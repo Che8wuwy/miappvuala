@@ -7,6 +7,7 @@ import { prepararImagen } from '../core/imagen.js';
 import { recortarFoto, cambiarFondoFoto } from '../core/encuadre.js';
 import { FONDOS, fondoSeleccionado, elegirFondo } from '../core/fondos.js';
 import { listarCategorias, categoriaPorDefecto } from '../core/catalogos.js';
+import { guardarSecuencia, ordenarPorCategoria } from '../core/secuencia.js';
 import { quitarFondo } from '../core/recorte.js';
 import { calcularHuella, buscarParecidas } from '../core/huella.js';
 import { abrirCamara, cerrarCamara, recortarGuia, enfocarEn, capacidades, ponerLinterna } from '../ocr/escaner.js';
@@ -30,9 +31,9 @@ export async function render(cont, params = {}) {
   const pedida = colecciones.find((c) => c.id === Number(params.c));
   let coleccionId = (pedida || masReciente).id;
   // Orden de la galería: al entrar siempre es Nombre A-Z (no se recuerda)
-  let orden = 'nombre';
+  let orden = ['nombre', 'fecha', 'categoria'].includes(params.o) ? params.o : 'nombre'; // al entrar desde el menú: Nombre A-Z
   let editarPendiente = Number(params.editar) || null; // viene del botón Editar de la vista grande
-  let invertido = false;
+  let invertido = params.i === '1';
   let pestana = params.p === 'falta' ? 'falta' : 'tengo';
 
   // Limpieza: URLs de imágenes y animaciones activas
@@ -50,6 +51,15 @@ export async function render(cont, params = {}) {
   // Mientras se agrega o edita una figura no se muestra la galería
   function verGaleria(si) { lista.classList.toggle('oculto', !si); acciones.querySelector('.ordenar')?.classList.toggle('oculto', !si); }
   function cambiar(p) { pestana = p; zonaForm.replaceChildren(); verGaleria(true); pintar(); }
+  // La dirección guarda colección, pestaña y orden, para que la flecha ← regrese a la misma vista
+  function actualizarDireccion() {
+    if (!location.hash.startsWith('#/figuras')) return;
+    const q = new URLSearchParams({ c: coleccionId });
+    if (pestana === 'falta') q.set('p', 'falta');
+    if (orden !== 'nombre') q.set('o', orden);
+    if (invertido) q.set('i', '1');
+    history.replaceState(null, '', '#/figuras?' + q.toString());
+  }
 
   async function pintar() {
     limpiarVista();
@@ -59,24 +69,26 @@ export async function render(cont, params = {}) {
     const n = await contarFiguras(coleccionId);
     btnTengo.textContent = `🧸 Las tengo (${n.tengo})`;
     btnFalta.textContent = `📋 Me faltan (${n.falta})`;
+    actualizarDireccion();
     if (pestana === 'tengo') await pintarTengo(); else await pintarFalta();
   }
 
   // ---------- Las tengo (galería) ----------
 
   // Vista grande: se pide pantalla completa aquí (al tocar) para que el giro del celular funcione
-  function abrirVista(id) {
+  function abrirVista(id, tipo, ids) {
+    guardarSecuencia(tipo, coleccionId, ids); // para recorrer con el dedo en el mismo orden
     document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
     ir('figura', { id });
   }
 
   function textoOrden() {
-    return orden === 'nombre' ? (invertido ? '⬆️ Z-A' : '⬇️ A-Z') : (invertido ? '⬆️ Más viejas' : '⬇️ Más nuevas');
+    return orden === 'fecha' ? (invertido ? '⬆️ Más viejas' : '⬇️ Más nuevas') : (invertido ? '⬆️ Z-A' : '⬇️ A-Z');
   }
 
   async function pintarTengo() {
     const selOrden = h('select', { 'aria-label': 'Ordenar por', onchange: (e) => { orden = e.target.value; invertido = false; pintar(); } },
-      h('option', { value: 'nombre', text: 'Nombre' }), h('option', { value: 'fecha', text: 'Fecha' }));
+      h('option', { value: 'nombre', text: 'Nombre' }), h('option', { value: 'fecha', text: 'Fecha' }), h('option', { value: 'categoria', text: 'Categoría' }));
     selOrden.value = orden;
     acciones.replaceChildren(
       h('div', { class: 'fila-botones' },
@@ -86,14 +98,20 @@ export async function render(cont, params = {}) {
         h('label', {}, h('span', { text: 'Ordenar por' }), selOrden),
         h('button', { type: 'button', class: 'btn secundario', text: textoOrden(), 'aria-label': 'Invertir orden',
           onclick: () => { invertido = !invertido; pintar(); } })));
-    const figs = await listarFiguras(coleccionId, 'tengo'); // vienen de la más nueva a la más vieja
-    if (orden === 'nombre') figs.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base', numeric: true }));
-    if (invertido) figs.reverse();
+    let figs = await listarFiguras(coleccionId, 'tengo'); // vienen de la más nueva a la más vieja
+    if (orden === 'categoria') {
+      const nombresCat = new Map((await listarCategorias()).map((c) => [c.id, c.nombre]));
+      figs = ordenarPorCategoria(figs, nombresCat, invertido);
+    } else {
+      if (orden === 'nombre') figs.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base', numeric: true }));
+      if (invertido) figs.reverse();
+    }
+    const ids = figs.map((f) => f.id);
     const nombres = new Map(figs.map((f) => [f.id, f.nombre]));
     const tarjetas = [];
     for (const f of figs) {
       const imgs = await imagenesDe(f.id);
-      tarjetas.push(h('button', { class: 'figura', onclick: () => abrirVista(f.id), 'aria-label': 'Ver ' + f.nombre },
+      tarjetas.push(h('button', { class: 'figura', onclick: () => abrirVista(f.id, 'tengo', ids), 'aria-label': 'Ver ' + f.nombre },
         cuadroAnimado(imgs),
         h('span', { class: 'figura-nombre', text: f.nombre }),
         f.esVariante ? h('span', { class: 'figura-variante', text: '🔀 Variante' + (nombres.get(f.varianteDe) ? ' de ' + nombres.get(f.varianteDe) : '') }) : null,
@@ -281,11 +299,13 @@ export async function render(cont, params = {}) {
       h('button', { class: 'btn primario grande', text: '⬆️ Subir imágenes de faltantes', onclick: () => entrada.click() }), entrada,
       h('p', { class: 'nota', text: 'Puedes elegir varias imágenes a la vez; cada una cuenta como una figura faltante.' }));
     const figs = await listarFiguras(coleccionId, 'falta');
+    const ids = figs.map((f) => f.id);
     const tarjetas = [];
     for (const f of figs) {
       const imgs = await imagenesDe(f.id);
       tarjetas.push(h('div', { class: 'figura' },
-        imgs[0] ? h('img', { class: 'figura-img', alt: 'Figura faltante', src: urlDe(imgs[0].blob), loading: 'lazy' }) : h('div', { class: 'figura-img sin-img', text: '🧸' }),
+        h('button', { type: 'button', class: 'ver-faltante', 'aria-label': 'Ver en grande', onclick: () => abrirVista(f.id, 'falta', ids) },
+          imgs[0] ? h('img', { class: 'figura-img', alt: 'Figura faltante', src: urlDe(imgs[0].blob), loading: 'lazy' }) : h('div', { class: 'figura-img sin-img', text: '🧸' })),
         h('button', { class: 'btn primario conseguida', text: '✅ Ya la conseguí', onclick: () => conseguida(f) })));
     }
     lista.replaceChildren(...(tarjetas.length ? tarjetas : [h('p', { class: 'vacio', text: 'No hay faltantes en esta colección.' })]));
@@ -398,7 +418,6 @@ export async function render(cont, params = {}) {
     selectorColeccion({ colecciones, anios: await aniosDisponibles(), seleccionId: coleccionId,
       onCambio: async (id) => {
         coleccionId = id; zonaForm.replaceChildren(); verGaleria(true);
-        history.replaceState(null, '', `#/figuras?c=${id}`);
         await pintar();
         if (editarPendiente) { const e = editarPendiente; editarPendiente = null; formulario(e); }
       } }),

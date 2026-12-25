@@ -2,7 +2,7 @@
 // Al publicar una nueva versión, cambia CACHE_VERSION (y APP_VERSION en js/config.js)
 // y agrega aquí cualquier archivo nuevo.
 
-const CACHE_VERSION = 'miappvuala-2.4.0';
+const CACHE_VERSION = 'miappvuala-2.5.0';
 
 const ARCHIVOS = [
   './',
@@ -26,6 +26,7 @@ const ARCHIVOS = [
   './js/core/huella.js',
   './js/core/fondos.js',
   './js/core/catalogos.js',
+  './js/core/secuencia.js',
   './js/ocr/escaner.js',
   './js/screens/menu.js',
   './js/screens/capturar.js',
