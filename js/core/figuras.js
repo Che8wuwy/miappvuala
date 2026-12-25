@@ -117,3 +117,31 @@ export async function agregarFaltantes(coleccionId, imagenes) {
 
 /** "Ya la conseguí": la faltante se borra junto con su imagen. */
 export const marcarConseguida = eliminarFigura;
+
+/**
+ * Mover una figura de la galería a otra colección (v2.6). Conserva fotos, categoría y descripción.
+ * Las variantes solo apuntan dentro de la misma colección: si la figura era variante de otra, pierde
+ * ese dato (sigue marcada como variante), y las que eran variantes de ella pierden la referencia.
+ */
+export async function moverFigura(id, destinoId) {
+  const fid = Number(id), destino = Number(destinoId);
+  await db.tx(['figuras', 'colecciones'], 'readwrite', async (t) => {
+    const fs = t.objectStore('figuras');
+    const fig = await db.prom(fs.get(fid));
+    const col = await db.prom(t.objectStore('colecciones').get(destino));
+    if (!fig || fig.tipo !== 'tengo') throw new Error('No se encontró la figura.');
+    if (!col || col.archivada) throw new Error('La colección destino no existe o está archivada.');
+    if (fig.coleccionId === destino) return;
+    const hermanas = await db.prom(fs.index('coleccionId').getAll(fig.coleccionId));
+    for (const h of hermanas) if (h.varianteDe === fid) fs.put({ ...h, varianteDe: null });
+    fs.put({ ...fig, coleccionId: destino, varianteDe: null, fechaModificacion: new Date().toISOString() });
+  });
+}
+
+/** Cuántas referencias de variante se pierden al mover (para avisar antes). */
+export async function referenciasVariante(id) {
+  const fig = await obtenerFigura(id);
+  if (!fig) return { esVarianteDe: false, variantesDeElla: 0 };
+  const hermanas = await db.porIndice('figuras', 'coleccionId', fig.coleccionId);
+  return { esVarianteDe: !!fig.varianteDe, variantesDeElla: hermanas.filter((x) => x.varianteDe === fig.id).length };
+}

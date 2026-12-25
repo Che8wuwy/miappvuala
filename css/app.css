@@ -226,3 +226,7 @@ input[type="search"] { margin-bottom: .6rem; }
 @keyframes entraIzq { from { opacity: .3; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
 .ver-faltante { padding: 0; border: 0; background: none; cursor: pointer; display: block; width: 100%; }
 .vista-img { -webkit-user-drag: none; }
+
+/* v2.6: mover figura */
+.btn-mover { width: 100%; margin: .4rem 0 .2rem; }
+.modal p { white-space: pre-line; }

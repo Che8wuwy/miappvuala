@@ -1,7 +1,8 @@
 // Fase 2: galería de figuras (las que tengo) y faltantes, por colección.
 
-import { h, toast, confirmar, cargando, selectorColeccion } from '../core/ui.js';
+import { h, toast, confirmar, cargando, selectorColeccion, elegir } from '../core/ui.js';
 import { listarColecciones, aniosDisponibles } from '../core/repo.js';
+import { moverFigura, referenciasVariante } from '../core/figuras.js';
 import { listarFiguras, contarFiguras, imagenesDe, guardarFigura, eliminarFigura, agregarFaltantes, marcarConseguida, FOTOS_MAX } from '../core/figuras.js';
 import { prepararImagen } from '../core/imagen.js';
 import { recortarFoto, cambiarFondoFoto } from '../core/encuadre.js';
@@ -257,6 +258,7 @@ export async function render(cont, params = {}) {
     campo('Categoría', selCategoria),
     h('label', { class: 'check' }, chkVariante, h('span', { text: 'Es variante (misma figura con una parte o color diferente)' })),
     zonaVariante,
+    f ? h('button', { type: 'button', class: 'btn secundario btn-mover', text: '📦 Mover a otra colección', onclick: () => mover(f) }) : null,
     h('div', { class: 'fila-botones' },
       h('button', { type: 'button', class: 'btn secundario', text: 'Cancelar', onclick: cerrar }),
       f ? h('button', { type: 'button', class: 'btn peligro', text: '🗑️ Eliminar', onclick: () => borrar(f) }) : null,
@@ -269,6 +271,31 @@ export async function render(cont, params = {}) {
       const r = await recortarFoto(opciones.foto);
       if (r) { fotos.push(nuevaFoto(r)); pintarFotos(); }
     }
+  }
+
+  // Mover a otra colección (v2.6): una por una, y se queda en la colección actual
+  async function mover(f) {
+    const todas = await listarColecciones();
+    const actual = todas.find((c) => c.id === coleccionId);
+    const nombre = (c) => `${c.nombre} (${c.anio})`;
+    const otras = todas.filter((c) => c.id !== coleccionId);
+    if (!otras.length) { toast('No hay otra colección activa a donde moverla.', 3500); return; }
+    const destinoId = await elegir('Mover a otra colección', `¿A qué colección quieres mover "${f.nombre}"?`,
+      otras.map((c) => ({ valor: c.id, texto: nombre(c) })));
+    if (destinoId == null) return;
+    const destino = otras.find((c) => c.id === destinoId);
+    const ref = await referenciasVariante(f.id);
+    const avisos = [];
+    if (ref.esVarianteDe) avisos.push('Seguirá marcada como variante, pero perderá el dato de "variante de", porque esa figura se queda en la otra colección.');
+    if (ref.variantesDeElla) avisos.push(`${ref.variantesDeElla} figura(s) que son variantes de ella perderán esa referencia.`);
+    avisos.push('Si cambiaste algo en el formulario, guárdalo antes de moverla.');
+    if (!(await confirmar('Mover figura', `¿Mover "${f.nombre}" de ${actual ? nombre(actual) : 'esta colección'} a ${nombre(destino)}?\n\n${avisos.join('\n')}`,
+      { aceptar: 'Confirmar', cancelar: 'Cancelar' }))) return;
+    try {
+      await moverFigura(f.id, destino.id);
+      toast(`Movida a ${nombre(destino)}`);
+      zonaForm.replaceChildren(); verGaleria(true); pintar();
+    } catch (err) { toast(err.message, 3500); }
   }
 
   async function borrar(f) {
